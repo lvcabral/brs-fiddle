@@ -29,11 +29,7 @@ const OTHER_ID = "bbbbbbbbbb";
 
 /** Points the module-scoped `currSelectedPath` at `path`, the way a file-tree click would. */
 function selectFile(path: string) {
-    const li = document.createElement("li");
-    if (path) {
-        li.dataset.path = path;
-    }
-    highlightSelectedFile(li);
+    highlightSelectedFile(path);
 }
 
 function toastTexts(): string[] {

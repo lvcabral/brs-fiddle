@@ -32,7 +32,10 @@ import {
     exportAllCode,
     exportCodeSnippet,
     importCodeSnippet,
+    fileTree,
+    resetFileTree,
 } from "./snippets";
+import { applyTreeWidth, initTreeResizer } from "./file-tree";
 import {
     generateId,
     getFileExtension,
@@ -63,6 +66,7 @@ const shareButton = document.querySelector("button.share") as HTMLButtonElement;
 const toggleTreeButton = document.querySelector("button.toggle-tree") as HTMLButtonElement;
 const layoutContainer = document.querySelector("main.editor") as HTMLElement;
 const layoutSeparator = document.querySelector("div.layout-separator") as HTMLDivElement;
+const treeResizer = document.querySelector("div.tree-resizer") as HTMLDivElement;
 const codeColumn = document.querySelector("div.code") as HTMLDivElement;
 const consoleColumn = document.querySelector("div.console") as HTMLDivElement;
 const rightContainer = document.getElementById("right-container") as HTMLDivElement;
@@ -87,7 +91,6 @@ const moreButton = document.getElementById("more-options") as HTMLButtonElement;
 const dropdown = document.getElementById("more-options-dropdown") as HTMLDivElement;
 const folderStructure = document.querySelector(".folder-structure") as HTMLDivElement;
 const fileSystemDiv = document.getElementById("file-system") as HTMLDivElement;
-const simpleFileSystem = fileSystemDiv.innerHTML;
 const templatesButton = document.getElementById("templates-button") as HTMLButtonElement;
 const templatesDropdown = document.getElementById("templates-dropdown") as HTMLDivElement;
 
@@ -363,12 +366,22 @@ function initializeCodeEditor() {
 }
 
 function initFileTreeState() {
-    // Restore file tree visibility from saved state
-    if (lastState.showFileTree) {
-        folderStructure.style.display = "block";
-    } else {
-        folderStructure.style.display = "none";
-    }
+    // Restore file tree visibility and width from saved state
+    setFileTreeVisible(lastState.showFileTree);
+    applyTreeWidth(folderStructure, lastState.treeWidth);
+    initTreeResizer(folderStructure, treeResizer, {
+        onResize: () => editorManager.layout(),
+        onResizeEnd: (width) => {
+            lastState.treeWidth = width;
+            saveState();
+            editorManager.layout();
+        },
+    });
+}
+
+function setFileTreeVisible(visible: boolean) {
+    folderStructure.style.display = visible ? "block" : "none";
+    treeResizer.style.display = visible ? "" : "none";
 }
 
 function initIndentationCheckmarks() {
@@ -541,7 +554,7 @@ codeSelect.addEventListener("change", async (e) => {
     if (codeSelect.value === "0") {
         currentId = generateId();
         resetApp(false);
-        fileSystemDiv.innerHTML = simpleFileSystem;
+        resetFileTree(currentId);
     } else {
         loadCode(codeSelect.value);
     }
@@ -656,7 +669,7 @@ async function deleteCode() {
             deleteCodeSnippet(currentId);
             currentId = generateId();
             resetApp(true);
-            fileSystemDiv.innerHTML = simpleFileSystem;
+            resetFileTree(currentId);
             unchangedCode = "";
             showToast("Code deleted from the browser local storage!", 3000);
         }
@@ -734,18 +747,8 @@ function shareCode() {
 }
 
 function toggleFileTree() {
-    const isVisible = folderStructure.style.display !== "none";
-
-    if (isVisible) {
-        // Hide folder structure
-        folderStructure.style.display = "none";
-        lastState.showFileTree = false;
-    } else {
-        // Show folder structure
-        folderStructure.style.display = "block";
-        lastState.showFileTree = true;
-    }
-
+    lastState.showFileTree = folderStructure.style.display === "none";
+    setFileTreeVisible(lastState.showFileTree);
     saveState();
 
     editorManager.layout();
@@ -941,7 +944,11 @@ function controlModeSwitch() {
 //Keyboard Event
 function hotKeys(event: KeyboardEvent) {
     brs.setControlMode({
-        keyboard: editorManager.hasFocus() ? false : keyboardSwitch.checked,
+        // Arrow keys in the editor or the file tree navigate there, not the running app.
+        keyboard:
+            editorManager.hasFocus() || fileSystemDiv.contains(document.activeElement)
+                ? false
+                : keyboardSwitch.checked,
         gamePads: gamePadSwitch.checked,
     });
     if (isHotKey(event, "KeyR")) {
@@ -1103,6 +1110,8 @@ function loadState() {
         colorizeConsole: true,
         darkTheme: isDarkTheme(),
         showFileTree: true,
+        // Width the file tree was dragged to, as a CSS length; "" keeps the stylesheet default.
+        treeWidth: "",
         indentationType: "spaces" as "spaces" | "tabs",
         indentationSize: 4,
     };
@@ -1191,38 +1200,37 @@ globalThis.addEventListener("beforeunload", (event) => {
 
 export function initFolderStructure() {
     const codeContent = document.querySelector(".code-content");
+    // Until a saved snippet loads, show the tree of the new one.
+    resetFileTree(currentId);
 
-    folderStructure?.addEventListener("click", (event) => {
-        const target = event.target as HTMLElement;
-        if (target.tagName === "LI" || target.tagName === "I") {
-            const fileName = target.textContent?.trim();
-            const isFolder = target.dataset.type === "folder";
-            const filePath = target.dataset.path;
-            if (fileName && !isFolder && filePath) {
-                const targetPath = `/code/${currentId}`;
-                const file = `${targetPath}/${filePath}`;
-                if (lastSelectedFile === file) {
-                    editorManager.focus();
-                    return;
-                }
-                if (isImageFile(file)) {
-                    showImage(file);
-                    return;
-                }
-                hideImage();
-                if (codeSelect.value !== "0" && isCodeChanged) {
-                    saveCode(false);
-                }
-                loadFile(file);
-                highlightSelectedFile(target);
-            }
+    fileTree.on("select", ({ path }) => {
+        const file = `/code/${currentId}/${path}`;
+        // A new snippet only exists in the editor until it is saved: nothing to load.
+        if (lastSelectedFile === file || !codeSnippetExists(currentId)) {
             editorManager.focus();
+            return;
         }
+        if (isImageFile(file)) {
+            showImage(file);
+            return;
+        }
+        hideImage();
+        if (codeSelect.value !== "0" && isCodeChanged) {
+            saveCode(false);
+        }
+        if (loadFile(file) !== undefined) {
+            highlightSelectedFile(path);
+        }
+        editorManager.focus();
     });
 
     codeContent?.addEventListener("click", (event) => {
         const target = event.target as HTMLElement;
-        if (!target.closest(".folder-structure") && !target.closest(".monaco-editor")) {
+        if (
+            !target.closest(".folder-structure") &&
+            !target.closest(".tree-resizer") &&
+            !target.closest(".monaco-editor")
+        ) {
             editorManager.focus();
         }
     });

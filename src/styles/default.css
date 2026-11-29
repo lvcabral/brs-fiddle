@@ -466,12 +466,15 @@ pre {
     height: calc(100% - 44px);
 }
 
+/* The file tree. A dragged width arrives as inline `width` + `max-width` (see file-tree.ts). */
 .folder-structure {
     display: block;
+    flex: 0 0 auto;
     width: fit-content;
-    min-width: min-content;
+    min-width: 120px;
     max-width: 400px;
-    padding: 10px 15px 10px 10px;
+    box-sizing: border-box;
+    padding: 10px 6px;
     border-right: 1px solid #ccc;
     overflow-y: auto;
     overflow-x: hidden;
@@ -479,22 +482,91 @@ pre {
 
 .folder-structure ul {
     list-style-type: none;
-    padding-left: 10px;
+    margin: 0;
+    padding: 0;
+}
+
+.folder-structure ul[role="group"] {
+    padding-left: 16px;
+}
+
+.folder-structure li[aria-expanded="false"] > ul[role="group"] {
+    display: none;
 }
 
 .folder-structure li {
     cursor: pointer;
-    margin: 10px 0;
     white-space: nowrap;
 }
 
-.folder-structure li ul {
-    margin-left: 10px;
+.folder-structure li:focus {
+    outline: none;
 }
 
-.folder-structure li.selected {
+.folder-structure .tree-row {
+    display: flex;
+    align-items: center;
+    margin: 2px 0;
+    padding: 4px 6px 4px 2px;
+    border-radius: 4px;
+}
+
+.folder-structure .tree-row:hover {
+    background-color: rgba(128, 128, 128, 0.15);
+}
+
+.folder-structure li:focus-visible > .tree-row {
+    outline: 1px solid var(--input-border-color);
+    outline-offset: -1px;
+}
+
+.folder-structure .twisty {
+    flex: 0 0 auto;
+    width: 12px;
+    font-size: 10px;
+    text-align: center;
+    transition: transform 0.1s ease-in-out;
+}
+
+.folder-structure li[aria-expanded] > .tree-row > .twisty::before {
+    content: "▸";
+}
+
+.folder-structure li[aria-expanded="true"] > .tree-row > .twisty {
+    transform: rotate(90deg);
+}
+
+.folder-structure .tree-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.folder-structure li.selected > .tree-row {
     font-weight: bold;
     color: var(--selected-file-color);
+}
+
+/* Sits over the tree's right border; wider than it looks so it is easy to grab. */
+.tree-resizer {
+    flex: 0 0 6px;
+    margin-left: -4px;
+    position: relative;
+    z-index: 1;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.tree-resizer:hover,
+.tree-resizer:focus-visible,
+.tree-resizer.dragging {
+    background-color: var(--input-border-color);
+    outline: none;
+}
+
+/* While dragging, keep the cursor and stop text selection even off the handle. */
+body.tree-resizing {
+    cursor: col-resize;
+    user-select: none;
 }
 
 .image-panel {
