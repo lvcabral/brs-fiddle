@@ -193,6 +193,10 @@ pre {
 .dropdown li.submenu:hover > .submenu-content {
     display: block;
 }
+/* Not a Fontello glyph: defined here so regenerating fontello.css can't drop it. */
+.icon-ok:before {
+    content: "\2713";
+}
 .dropdown .submenu-content li a i.icon-ok {
     width: 12px;
     font-size: 12px;
