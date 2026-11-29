@@ -215,11 +215,16 @@ function entryPointOf(nodes: TreeNode[]): string {
     return "";
 }
 
-export function loadCodeSnippet(currentId: string) {
+/**
+ * Renders a snippet's tree and selects its entry point, which also becomes the save target.
+ * Returns that path ("" if the snippet has no `main.brs`) so the caller opens the same file.
+ */
+export function loadCodeSnippet(currentId: string): string {
     const nodes = buildTree(`/code/${currentId}`);
     currSelectedPath = entryPointOf(nodes);
     fileTree.setContext(currentId);
     fileTree.render(nodes, currSelectedPath);
+    return currSelectedPath;
 }
 
 /** Shows the tree of a new, unsaved snippet. */

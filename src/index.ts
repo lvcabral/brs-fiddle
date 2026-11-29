@@ -624,8 +624,11 @@ function loadCode(id: string) {
             clearTerminal();
         }
         currentId = id;
-        loadCodeSnippet(id);
-        unchangedCode = loadFile(`/code/${id}/source/main.brs`) ?? "";
+        // Open the file the tree selected, so the editor and the save target always agree.
+        // Without any main.brs nothing is selected and saving is refused, so the fallback
+        // just leaves the editor empty.
+        const entry = loadCodeSnippet(id) || "source/main.brs";
+        unchangedCode = loadFile(`/code/${id}/${entry}`) ?? "";
         lastState.codeId = id;
         saveState();
         markCodeAsSaved();
@@ -805,6 +808,8 @@ codeDialog.addEventListener("close", (e) => {
             currentId = generateId();
             saveCodeSnippetAs(oldId, currentId, codeName);
             saveCodeSnippet(currentId, code);
+            // The tree now shows the copy: keep its folders as they are, under the new id.
+            fileTree.setContext(currentId, oldId);
         } else {
             saveCodeSnippetMaster(currentId, codeName, code);
         }
@@ -943,12 +948,12 @@ function controlModeSwitch() {
 
 //Keyboard Event
 function hotKeys(event: KeyboardEvent) {
+    // The tree and its resize handle use arrows and Home/End themselves.
+    const treeFocused =
+        fileSystemDiv.contains(document.activeElement) || document.activeElement === treeResizer;
     brs.setControlMode({
         // Arrow keys in the editor or the file tree navigate there, not the running app.
-        keyboard:
-            editorManager.hasFocus() || fileSystemDiv.contains(document.activeElement)
-                ? false
-                : keyboardSwitch.checked,
+        keyboard: editorManager.hasFocus() || treeFocused ? false : keyboardSwitch.checked,
         gamePads: gamePadSwitch.checked,
     });
     if (isHotKey(event, "KeyR")) {
@@ -969,7 +974,7 @@ function hotKeys(event: KeyboardEvent) {
             startDebug();
         } else if (
             (isMacOS && event.code === "Escape" && event.ctrlKey) ||
-            (!isMacOS && event.code === "Home")
+            (!isMacOS && event.code === "Home" && !treeFocused)
         ) {
             event.preventDefault();
             endExecution();
@@ -1205,16 +1210,17 @@ export function initFolderStructure() {
 
     fileTree.on("select", ({ path }) => {
         const file = `/code/${currentId}/${path}`;
+        if (isImageFile(file)) {
+            showImage(file);
+            return;
+        }
+        // Any file other than an image closes the preview, even the one already open.
+        hideImage();
         // A new snippet only exists in the editor until it is saved: nothing to load.
         if (lastSelectedFile === file || !codeSnippetExists(currentId)) {
             editorManager.focus();
             return;
         }
-        if (isImageFile(file)) {
-            showImage(file);
-            return;
-        }
-        hideImage();
         if (codeSelect.value !== "0" && isCodeChanged) {
             saveCode(false);
         }

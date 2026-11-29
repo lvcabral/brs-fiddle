@@ -14,6 +14,7 @@ import {
     defaultTree,
     FileTree,
     findNode,
+    initTreeResizer,
     MIN_TREE_WIDTH,
     TreeNode,
 } from "../src/file-tree";
@@ -175,6 +176,21 @@ describe("FileTree", () => {
         expect(tree.isExpanded("components")).toBe(false);
     });
 
+    it("seeds a new context from another one (Save As)", () => {
+        tree.render(model);
+        tree.collapse("components");
+
+        tree.setContext(OTHER_ID, ID);
+        tree.expand("source"); // already open: no-op
+        tree.collapse("source");
+        expect(tree.isExpanded("components")).toBe(false);
+
+        tree.setContext(ID); // the original keeps its own state
+        tree.render(model);
+        expect(tree.isExpanded("components")).toBe(false);
+        expect(tree.isExpanded("source")).toBe(true);
+    });
+
     it("does not re-open a collapsed folder just because the selection is inside it", () => {
         tree.render(model);
         tree.collapse("source");
@@ -267,7 +283,7 @@ describe("snippet tree", () => {
 
     it("loadCodeSnippet renders the snippet and selects its entry point", () => {
         writeTree(ID, SG_FILES);
-        loadCodeSnippet(ID);
+        expect(loadCodeSnippet(ID)).toBe("source/main.brs");
 
         expect(fileTree.getSelectedPath()).toBe("source/main.brs");
         const labels = Array.from(document.querySelectorAll("#file-system .tree-label")).map(
@@ -275,6 +291,20 @@ describe("snippet tree", () => {
         );
         expect(labels).not.toContain(".snippet");
         expect(labels).toContain("logo.png");
+    });
+
+    it("loadCodeSnippet returns a root main.brs so the editor opens the file it will save", () => {
+        writeTree(ID, { ".snippet": "Imported", "main.brs": "print 1", "lib/util.brs": "" });
+
+        expect(loadCodeSnippet(ID)).toBe("main.brs");
+        expect(fileTree.getSelectedPath()).toBe("main.brs");
+    });
+
+    it("loadCodeSnippet selects nothing when there is no main.brs", () => {
+        writeTree(ID, { ".snippet": "No entry", "lib/util.brs": "" });
+
+        expect(loadCodeSnippet(ID)).toBe("");
+        expect(fileTree.getSelectedPath()).toBe("");
     });
 
     it("resetFileTree shows the new-snippet tree with main.brs addressable", () => {
@@ -306,5 +336,56 @@ describe("tree width", () => {
         applyTreeWidth(panel, "");
         expect(panel.style.width).toBe("");
         expect(panel.style.maxWidth).toBe("");
+    });
+});
+
+describe("initTreeResizer", () => {
+    function setup() {
+        const area = document.createElement("div");
+        const panel = document.createElement("div");
+        const handle = document.createElement("div");
+        area.append(panel, handle);
+        document.body.append(area);
+        // jsdom implements no pointer capture; the resizer only needs these three calls.
+        let captured = false;
+        handle.setPointerCapture = () => {
+            captured = true;
+        };
+        handle.hasPointerCapture = () => captured;
+        handle.releasePointerCapture = () => {
+            captured = false;
+        };
+        const onResizeEnd = vi.fn();
+        initTreeResizer(panel, handle, { onResizeEnd });
+        return { panel, handle, onResizeEnd };
+    }
+
+    const pointer = (type: string) => new MouseEvent(type, { button: 0, bubbles: true });
+
+    it("ends the drag exactly once when the browser takes the pointer capture away", () => {
+        const { handle, onResizeEnd } = setup();
+
+        handle.dispatchEvent(pointer("pointerdown"));
+        expect(document.body.classList.contains("tree-resizing")).toBe(true);
+
+        handle.dispatchEvent(pointer("lostpointercapture"));
+        handle.dispatchEvent(pointer("pointerup"));
+
+        expect(document.body.classList.contains("tree-resizing")).toBe(false);
+        expect(handle.classList.contains("dragging")).toBe(false);
+        expect(onResizeEnd).toHaveBeenCalledTimes(1);
+    });
+
+    it("exposes its range and value to assistive technology", () => {
+        const { handle, panel, onResizeEnd } = setup();
+        expect(handle.getAttribute("aria-valuemin")).toBe(String(MIN_TREE_WIDTH));
+
+        handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+
+        // jsdom has no layout, so the width clamps to the minimum
+        expect(panel.style.width).toBe(`${MIN_TREE_WIDTH}px`);
+        expect(onResizeEnd).toHaveBeenCalledWith(`${MIN_TREE_WIDTH}px`);
+        expect(handle.hasAttribute("aria-valuenow")).toBe(true);
+        expect(handle.getAttribute("aria-valuetext")).toMatch(/pixels$/);
     });
 });

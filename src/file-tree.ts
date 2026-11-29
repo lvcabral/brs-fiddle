@@ -128,9 +128,16 @@ export class FileTree extends EventTarget {
         });
     }
 
-    /** Sets whose collapsed-folder state applies to the next `render()`. */
-    setContext(context: string) {
+    /**
+     * Sets whose collapsed-folder state applies from now on. `copyFrom` seeds it from another
+     * context, for a snippet that is a copy of one already on screen (Save As).
+     */
+    setContext(context: string, copyFrom?: string) {
         this.context = context;
+        const source = copyFrom === undefined ? undefined : this.collapsedByContext.get(copyFrom);
+        if (source) {
+            this.collapsedByContext.set(context, new Set(source));
+        }
     }
 
     getNodes(): TreeNode[] {
@@ -417,14 +424,24 @@ export function initTreeResizer(
     handle: HTMLElement,
     { onResize, onResizeEnd }: TreeResizerOptions = {}
 ) {
+    let dragging = false;
     let startX = 0;
     let startWidth = 0;
     let pendingWidth: number | undefined;
     let frame = 0;
 
     const containerWidth = () => panel.parentElement?.getBoundingClientRect().width ?? 0;
+    // A focusable separator must expose its value (WAI-ARIA); refreshed whenever it can change.
+    const updateAria = () => {
+        const width = Math.round(panel.getBoundingClientRect().width);
+        handle.setAttribute("aria-valuemin", String(MIN_TREE_WIDTH));
+        handle.setAttribute("aria-valuemax", String(clampTreeWidth(Infinity, containerWidth())));
+        handle.setAttribute("aria-valuenow", String(width));
+        handle.setAttribute("aria-valuetext", `${width} pixels`);
+    };
     const setWidth = (width: number) => {
         applyTreeWidth(panel, `${clampTreeWidth(width, containerWidth())}px`);
+        updateAria();
         onResize?.(panel.style.width);
     };
     const flush = () => {
@@ -434,11 +451,14 @@ export function initTreeResizer(
             pendingWidth = undefined;
         }
     };
-    const finish = (event: PointerEvent) => {
-        if (!handle.hasPointerCapture(event.pointerId)) {
+    // Runs once per drag, however it ends: pointerup, pointercancel, or capture lost to the
+    // browser (window blur, the handle being hidden). Without it the page would be left with
+    // text selection disabled and the width unsaved.
+    const endDrag = () => {
+        if (!dragging) {
             return;
         }
-        handle.releasePointerCapture(event.pointerId);
+        dragging = false;
         if (frame) {
             globalThis.cancelAnimationFrame(frame);
         }
@@ -447,12 +467,19 @@ export function initTreeResizer(
         document.body.classList.remove("tree-resizing");
         onResizeEnd?.(panel.style.width);
     };
+    const release = (event: PointerEvent) => {
+        if (handle.hasPointerCapture(event.pointerId)) {
+            handle.releasePointerCapture(event.pointerId);
+        }
+        endDrag();
+    };
 
     handle.addEventListener("pointerdown", (event) => {
         if (event.button !== 0) {
             return;
         }
         event.preventDefault();
+        dragging = true;
         startX = event.clientX;
         startWidth = panel.getBoundingClientRect().width;
         handle.setPointerCapture(event.pointerId);
@@ -460,16 +487,19 @@ export function initTreeResizer(
         document.body.classList.add("tree-resizing");
     });
     handle.addEventListener("pointermove", (event) => {
-        if (!handle.hasPointerCapture(event.pointerId)) {
+        if (!dragging) {
             return;
         }
         pendingWidth = startWidth + event.clientX - startX;
         frame ||= globalThis.requestAnimationFrame(flush);
     });
-    handle.addEventListener("pointerup", finish);
-    handle.addEventListener("pointercancel", finish);
+    handle.addEventListener("pointerup", release);
+    handle.addEventListener("pointercancel", release);
+    handle.addEventListener("lostpointercapture", endDrag);
+    handle.addEventListener("focus", updateAria);
     handle.addEventListener("dblclick", () => {
         applyTreeWidth(panel, "");
+        updateAria();
         onResize?.("");
         onResizeEnd?.("");
     });
@@ -486,4 +516,5 @@ export function initTreeResizer(
         setWidth(panel.getBoundingClientRect().width + delta);
         onResizeEnd?.(panel.style.width);
     });
+    updateAria();
 }
