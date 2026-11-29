@@ -64,6 +64,17 @@ BrightScript syntax support is implemented **twice**, once per backend: `brights
 
 Editor modes map from file extension in `loadFile()`: `.brs` → `brightscript`, `.xml` → `xml`, extensionless (i.e. `manifest`) → `ini`.
 
+### File tree — `src/file-tree.ts`
+
+A home-grown, dependency-free tree (chosen over `@headless-tree/core`, which is React-first, and Wunderbaum, which is heavy and brings its own look). It is the infrastructure for future file operations (add, rename, move, copy, delete, drag-and-drop), not those operations themselves.
+
+- **Model vs. view.** `buildTree(root)` reads ZenFS into a `TreeNode[]` (folders first, natural sort, dot-entries such as `.snippet` hidden). `FileTree.render(nodes, selected)` draws it as a WAI-ARIA tree (`role=tree`/`treeitem`/`group`, roving `tabindex`, arrow/Home/End/Enter/Space). Rendering uses DOM APIs and `textContent` only — file names come from user imports, so **never build tree markup with `innerHTML`**.
+- **Events, not callbacks into the app.** `fileTree.on("select" | "toggle" | "itemcontextmenu", …)`. `select` is a *request*: the tree does not change its selection on its own. `initFolderStructure()` in `index.ts` opens the file and only then calls `highlightSelectedFile(path)`, which moves the highlight **and** the save target (`currSelectedPath`) together. `itemcontextmenu` is dispatched but nothing listens yet; `FileTreeAction` names the planned operations.
+- **Ownership.** `src/snippets.ts` owns the single `fileTree` instance (over `#file-system`) and renders it in `loadCodeSnippet()` / `resetFileTree()`. `loadCodeSnippet()` returns the entry point it selected (and made the save target), and `loadCode()` must open exactly that file — opening a different one lets Save overwrite a file the user never saw. After Save As, `fileTree.setContext(newId, oldId)` carries the collapse state over. A new, unsaved snippet shows `defaultTree()`; clicking its `main.brs` must not load from disk, since nothing is there yet.
+- **Collapse state** is kept per snippet id (`setContext`) for the session only, and `render()` never re-expands a folder to reveal the selection — only an explicit `select()` does.
+- **Resizing.** `initTreeResizer()` drives the `.tree-resizer` handle with pointer events (mouse and touch), arrow keys and double-click to reset. Widths are clamped by `clampTreeWidth()` (120px to half the code area) and persisted as `treeWidth` in `brsFiddle.state`; `applyTreeWidth()` sets the inline `width`/`max-width`, and `""` falls back to the stylesheet. Call `editorManager.layout()` after a resize.
+- The tree has focus-sensitive keys, so `hotKeys()` turns off engine keyboard control while focus is in `#file-system` or on the `.tree-resizer`, as it does for the editor, and skips the non-Mac `Home` = end-execution shortcut there.
+
 ### Storage — `src/snippets.ts`
 
 ZenFS provides a Node-like `fs` API in the browser. `/code` is mounted on the **`IndexedDB`** backend (database `brsFiddle`, see `STORE_NAME`); template zips are temporarily mounted at `/mnt/zip` via the `Zip` backend and copied out.
@@ -106,7 +117,7 @@ Export/import uses a JSON envelope (`{ [id]: { name, files: { path: content } } 
 
 ## Testing — `test/`
 
-Vitest on jsdom, covering `src/snippets.ts`, `src/util.ts`, `src/template-list.ts`, and `src/legacy-storage.ts`. Tests run against the **real** ZenFS stack (the IndexedDB backend over `fake-indexeddb`, the `Zip` backend, the actual files in `src/templates/`) — `fs` is never mocked, because storage is the thing under test. Only leaf side effects are stubbed: `toastify-js`, `file-saver`, and `URL.createObjectURL`.
+Vitest on jsdom, covering `src/snippets.ts`, `src/file-tree.ts`, `src/util.ts`, `src/template-list.ts`, and `src/legacy-storage.ts`. Tests run against the **real** ZenFS stack (the IndexedDB backend over `fake-indexeddb`, the `Zip` backend, the actual files in `src/templates/`) — `fs` is never mocked, because storage is the thing under test. Only leaf side effects are stubbed: `toastify-js`, `file-saver`, and `URL.createObjectURL`.
 
 `test/fixtures/zenfs-1.11.4-localstorage.json` is a verbatim capture of what ZenFS 1.11.4 wrote, produced by driving a real 1.11.4 install rather than written by hand. `test/storage-migration.test.ts` replays it to prove the bridge works against the format that actually shipped. Regenerate it only from a real 1.11.4 install.
 
@@ -117,6 +128,8 @@ Four constraints in `test/setup.ts` and `test/fs-helpers.ts` that are easy to br
 1. **The DOM fixture must exist before `src/snippets.ts` is imported** — that module captures `#code-selector`, `#file-system`, `.folder-structure`, `#image-panel`, `#image-preview` at module scope. `setupFiles` runs before test-file evaluation, which is what makes this work. For the same reason `resetDom()` resets those nodes *in place*; assigning `document.body.innerHTML` would detach the handles the module is holding.
 2. **Binary globals are realigned with Node's** (`globalThis.Uint8Array`, `globalThis.ArrayBuffer`). jsdom is a separate V8 realm, so those are not the constructors Node's `Buffer` and undici's `Response.arrayBuffer()` produce; `getSource()` in `@zenfs/archives` does `input instanceof ArrayBuffer` and rejects the fetched template zip. Both assignments are load-bearing — dropping either fails 15 template tests. Browsers have one realm, so this is test-only.
 3. **`resetFs()` must close the IDB connection, then unmount, then delete the database** — `fs.mount()` throws `EINVAL` on an occupied mount point, and `deleteDatabase()` blocks forever while a connection is open. `remountFs()` deliberately does *not* delete the database; that is what makes it a real durability check.
+
+The `FileTree` tests build their own container per test; the shared `fileTree` from `src/snippets.ts` keeps collapse state by snippet id across tests in a file. `initTreeResizer()`'s pointer-capture drag is not covered (jsdom has no `setPointerCapture`); its clamping and width application are, through `clampTreeWidth()`/`applyTreeWidth()`.
 
 `src/snippets.ts` keeps module-level state that leaks between tests in the same file: `currSelectedPath` (the save target, seeded by `loadCodeSnippet`/`highlightSelectedFile`) and `codeMap` (rebuilt by `populateCodeSelector`, read by `codeNameExists`). Set both explicitly rather than relying on test order.
 

@@ -19,22 +19,20 @@ import { IndexedDB } from "@zenfs/dom";
 import { Buffer } from "buffer"; // NOSONAR
 import { zipSync, strToU8, Zippable } from "fflate";
 import { saveAs } from "file-saver";
-import {
-    generateId,
-    getIcon,
-    getMimeType,
-    isImageFile,
-    requestPersistentStorage,
-    showToast,
-} from "./util";
+import { buildTree, defaultTree, FileTree, findNode, TreeNode } from "./file-tree";
+import { generateId, getMimeType, isImageFile, requestPersistentStorage, showToast } from "./util";
 
 const codeSelect = document.getElementById("code-selector") as HTMLSelectElement;
-const folderStructure = document.querySelector(".folder-structure") as HTMLDivElement;
 const fileSystemDiv = document.getElementById("file-system") as HTMLDivElement;
 const imagePanel = document.getElementById("image-panel") as HTMLDivElement;
 const imagePreview = document.getElementById("image-preview") as HTMLImageElement;
 
 const codeMap = new Map<string, string>();
+
+/** The file tree panel. `src/index.ts` listens to its events; this module renders it. */
+export const fileTree = new FileTree(fileSystemDiv);
+// The file `saveCodeSnippet()` writes to, relative to the snippet root.
+let currSelectedPath = "";
 
 /** IndexedDB database name. Distinct from ZenFS's default so nothing else can collide with it. */
 export const STORE_NAME = "brsFiddle";
@@ -201,10 +199,39 @@ export async function loadBrsTemplate(currentId: string, name: string, file: str
     }
 }
 
-export function loadCodeSnippet(currentId: string) {
-    const targetPath = `/code/${currentId}`;
-    const fileStructure = readDirectory(targetPath);
-    fileSystemDiv.innerHTML = generateFileStructureHTML(fileStructure);
+/** The file a snippet opens on: `source/main.brs`, else the first `main.brs` found. */
+function entryPointOf(nodes: TreeNode[]): string {
+    if (findNode(nodes, "source/main.brs")) {
+        return "source/main.brs";
+    }
+    const stack = [...nodes];
+    while (stack.length) {
+        const node = stack.shift() as TreeNode;
+        if (node.kind === "file" && node.name === "main.brs") {
+            return node.path;
+        }
+        stack.push(...(node.children ?? []));
+    }
+    return "";
+}
+
+/**
+ * Renders a snippet's tree and selects its entry point, which also becomes the save target.
+ * Returns that path ("" if the snippet has no `main.brs`) so the caller opens the same file.
+ */
+export function loadCodeSnippet(currentId: string): string {
+    const nodes = buildTree(`/code/${currentId}`);
+    currSelectedPath = entryPointOf(nodes);
+    fileTree.setContext(currentId);
+    fileTree.render(nodes, currSelectedPath);
+    return currSelectedPath;
+}
+
+/** Shows the tree of a new, unsaved snippet. */
+export function resetFileTree(newId: string) {
+    currSelectedPath = "source/main.brs";
+    fileTree.setContext(newId);
+    fileTree.render(defaultTree(), currSelectedPath);
 }
 
 export function createZipFromCodeSnippet(codeId: string): Uint8Array | null {
@@ -266,45 +293,6 @@ export function ensureDirectoryExists(directoryPath: string) {
             }
         }
     }
-}
-
-function readDirectory(path: string): any {
-    const structure: any = {};
-    const entries = fs.readdirSync(path);
-    for (const entry of entries) {
-        const newPath = `${path}/${entry}`;
-        if (fs.statSync(newPath).isDirectory()) {
-            structure[entry] = readDirectory(newPath);
-        } else {
-            structure[entry] = null;
-        }
-    }
-    return structure;
-}
-
-function generateFileStructureHTML(structure: any, path = ""): string {
-    let html = "<ul>";
-    for (const key in structure) {
-        if (key.startsWith(".")) {
-            continue;
-        }
-        const fullPath = path ? `${path}/${key}` : key;
-        if (structure[key] === null) {
-            const icon = getIcon(key);
-            if (key === "main.brs") {
-                currSelectedPath = fullPath;
-                html += `<li data-type="file" data-path="${fullPath}" class="selected"><i class="${icon}"></i>${key}</li>`;
-            } else {
-                html += `<li data-type="file" data-path="${fullPath}"><i class="${icon}"></i>${key}</li>`;
-            }
-        } else {
-            html += `<li data-type="folder"><i class="icon-folder-open"></i>${key}`;
-            html += generateFileStructureHTML(structure[key], fullPath);
-            html += "</li>";
-        }
-    }
-    html += "</ul>";
-    return html;
 }
 
 export function readFileContent(filePath: string): string {
@@ -428,14 +416,10 @@ export function debugDirectory(path: string) {
     }
 }
 
-let currSelectedPath = "";
-export function highlightSelectedFile(target: HTMLElement) {
-    const selected = folderStructure?.querySelector("li.selected");
-    if (selected) {
-        selected.classList.remove("selected");
-    }
-    target.classList.add("selected");
-    currSelectedPath = target.dataset.path ?? "";
+/** Makes `path` (relative to the snippet root) the selected file and the save target. */
+export function highlightSelectedFile(path: string) {
+    fileTree.select(path);
+    currSelectedPath = path;
 }
 
 let imageClick = 0;
