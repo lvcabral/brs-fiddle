@@ -65,11 +65,7 @@ module.exports = (env) => {
                         { context: "node_modules/brs-engine/lib", from: wrkLib },
                         { context: "node_modules/brs-scenegraph/lib", from: rsgLib },
                         { context: "node_modules/brs-scenegraph/", from: "assets/**", to: ".." },
-                        {
-                            context: "node_modules/coi-serviceworker/",
-                            from: "coi-serviceworker.min.js",
-                            to: "..",
-                        },
+                        { context: "src/", from: "coi-serviceworker.js", to: ".." },
                         { context: "src/", from: "web.config", to: ".." },
                         { context: "src/", from: "CNAME", to: ".." },
                         { context: "src/styles/", from: "**/*", to: "../css/" },

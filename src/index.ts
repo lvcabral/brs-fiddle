@@ -6,7 +6,6 @@
  *  Licensed under the MIT License. See LICENSE in the repository root for license information.
  *--------------------------------------------------------------------------------------------*/
 import * as brs from "brs-engine";
-import Codec from "json-url";
 import WebTerminal, { COLOR_THEMES } from "@lvcabral/terminal";
 import { getBrsConsolePatterns } from "./consoleColors";
 import {
@@ -36,6 +35,7 @@ import {
     resetFileTree,
 } from "./snippets";
 import { applyTreeWidth, initTreeResizer } from "./file-tree";
+import { compressToken, decompressToken } from "./share-codec";
 import {
     generateId,
     getFileExtension,
@@ -54,7 +54,6 @@ const appId = "brsFiddle";
 const OS = getOS();
 const isMacOS = OS === "MacOS";
 const isMobile = OS === "iOS" || OS === "Android";
-const codec = Codec("lzma");
 const brsCodeField = document.getElementById("brsCode") as HTMLTextAreaElement;
 const saveButton = document.querySelector("button.save") as HTMLButtonElement;
 const runButton = document.querySelector("button.run") as HTMLButtonElement;
@@ -1076,25 +1075,17 @@ function getParameterByName(name: string, url = globalThis.location.href) {
     return decodeURIComponent(results[2].replaceAll("+", " "));
 }
 
-function getCodeFromToken(token: string) {
-    return codec.decompress(token).then(function (data: any[]) {
-        const result = {
-            id: data[0] ?? null,
-            code: data[1] ?? "",
-        };
-        return result;
-    });
+async function getCodeFromToken(token: string) {
+    const data = (await decompressToken(token)) as any[];
+    return {
+        id: data[0] ?? null,
+        code: data[1] ?? "",
+    };
 }
 
-function getShareUrl(suite: any) {
-    if (!suite) {
-        return Promise.resolve(null);
-    }
-    //compress the object
-    const data = [suite.id, suite.code];
-    return codec.compress(data).then(function (text: string) {
-        return getBaseUrl() + "?code=" + text;
-    });
+async function getShareUrl(suite: { id: string; code: string }): Promise<string> {
+    const token = await compressToken([suite.id, suite.code]);
+    return getBaseUrl() + "?code=" + token;
 }
 
 function getBaseUrl(): string {
