@@ -47,6 +47,8 @@ The page is assembled at build time from three separately-loaded pieces:
 
 The worker must always send `require-corp`: the npm `coi-serviceworker` it replaced switched Safari to `credentialless`, which Safari doesn't support, so the first load worked and every refresh failed (issue #35). Both the dev server and production hide worker bugs, so test changes to it in Safari against `app/` served without those headers, refreshing several times.
 
+**Asset URLs carry `?v=<package version>`**, because Cloudflare and browsers cache everything except HTML for 4 hours and would otherwise mix two releases. `webpack.config.js` adds it to the bundle and its chunks, `src/index.ejs` to its scripts and stylesheets, and `src/snippets.ts` to template downloads; the engine versions its own worker and assets. Version any new asset the same way. Deploying again without a version bump keeps the same URLs, so purge the Cloudflare cache in that case.
+
 ### `src/index.ts` — the orchestrator (~1150 lines)
 
 Everything UI-level lives here: it grabs all DOM handles at module scope from `index.ejs`, wires buttons/hotkeys/dialogs, drives engine lifecycle, and persists UI state. Adding a control means editing both `src/index.ejs` and the handle block at the top of `index.ts`.

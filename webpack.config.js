@@ -3,6 +3,7 @@ const webpack = require("webpack");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
 const MonacoWebpackPlugin = require("monaco-editor-webpack-plugin");
+const { version } = require("./package.json");
 
 module.exports = (env) => {
     const libraryName = "brsFiddle";
@@ -57,7 +58,7 @@ module.exports = (env) => {
                 }),
                 new HtmlWebpackPlugin({
                     filename: "../index.html",
-                    templateParameters: { brsApi: apiLib, gtag: process.env.GTAG },
+                    templateParameters: { brsApi: apiLib, gtag: process.env.GTAG, version },
                 }),
                 new CopyWebpackPlugin({
                     patterns: [
@@ -107,7 +108,9 @@ module.exports = (env) => {
                 extensions: [".tsx", ".ts", ".js"],
             },
             output: {
-                filename: outputLib,
+                // Cloudflare and browsers cache these files for hours, so every release needs new
+                // URLs. The lazy-loaded chunks inherit the query from this name.
+                filename: `${outputLib}?v=${version}`,
                 library: libraryName,
                 path: path.resolve(__dirname, distPath),
                 globalObject: "globalThis",
