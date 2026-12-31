@@ -21,6 +21,7 @@ import { zipSync, strToU8, Zippable } from "fflate";
 import { saveAs } from "file-saver";
 import { buildTree, defaultTree, FileTree, findNode, TreeNode } from "./file-tree";
 import { generateId, getMimeType, isImageFile, requestPersistentStorage, showToast } from "./util";
+import packageInfo from "../package.json";
 
 const codeSelect = document.getElementById("code-selector") as HTMLSelectElement;
 const fileSystemDiv = document.getElementById("file-system") as HTMLDivElement;
@@ -152,8 +153,12 @@ export function updateCodeSelector(currentId: string, isCodeChanged: boolean) {
     }
 }
 
+function templateUrl(file: string) {
+    return `./templates/${file}?v=${packageInfo.version}`;
+}
+
 async function mountZip(zipName: string) {
-    const res = await fetch(`./templates/${zipName}`);
+    const res = await fetch(templateUrl(zipName));
     if (res.status !== 200) {
         return false;
     }
@@ -187,7 +192,7 @@ export async function loadZipTemplate(currentId: string, name: string, file: str
 
 export async function loadBrsTemplate(currentId: string, name: string, file: string) {
     try {
-        const res = await fetch(`./templates/${file}`);
+        const res = await fetch(templateUrl(file));
         const code = await res.text();
         if (res.status === 200 && code) {
             saveCodeSnippetMaster(currentId, name, code);

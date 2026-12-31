@@ -88,7 +88,7 @@ export function installFetchStub() {
         } else {
             url = input.url;
         }
-        const match = /templates\/([^/?#]+)$/.exec(url);
+        const match = /templates\/([^/?#]+)(?:\?[^#]*)?$/.exec(url);
         if (match) {
             try {
                 const data = readFileSync(resolve(TEMPLATE_DIR, match[1]));
