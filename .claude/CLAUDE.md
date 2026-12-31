@@ -39,7 +39,13 @@ The page is assembled at build time from three separately-loaded pieces:
 - `brs-engine` is a **webpack external** mapped to the global `brs` (`externals: { "brs-engine": "brs" }`). `import * as brs from "brs-engine"` resolves to that global at runtime, not to a bundled module. `brs.api.js`, `brs.worker.js`, and `brs-sg.js` (the SceneGraph extension from `brs-scenegraph`) are copied into `app/lib/` by CopyWebpackPlugin.
 - `src/index.ts` → `app/lib/brsFiddle.js`, the app itself.
 
-`SharedArrayBuffer` is required by the engine, so the page must be cross-origin isolated. The dev server sets COOP/COEP headers; GitHub Pages can't, so `src/coi-serviceworker.js` (page script and service worker in one file) installs a service worker that adds them. It must always send `COEP: require-corp`: the npm `coi-serviceworker` it replaced switched Safari to `credentialless`, which Safari doesn't support, so the first load worked and every refresh failed (issue #35). The dev server hides this kind of bug, so test changes in Safari against `app/` served without those headers, refreshing several times. Anything that breaks isolation breaks execution entirely.
+`SharedArrayBuffer` is required by the engine, so the page must be cross-origin isolated (`COOP: same-origin` + `COEP: require-corp` on every file, including `brs.worker.js`). Anything that breaks isolation breaks execution entirely. The headers come from:
+
+- **Production:** a Cloudflare response header Transform Rule on `brsfiddle.net`. GitHub Pages, the origin, can't set headers; the rule lives in the Cloudflare dashboard, not in this repo.
+- **Dev server:** `devServer.headers` in `webpack.config.js`.
+- **Fallback:** `src/coi-serviceworker.js` (page script and service worker in one file) adds them when the server doesn't. It never registers for new visitors while the headers are present, but visitors from before the rule still have a worker, so don't just delete the file: ship a version that unregisters itself first.
+
+The worker must always send `require-corp`: the npm `coi-serviceworker` it replaced switched Safari to `credentialless`, which Safari doesn't support, so the first load worked and every refresh failed (issue #35). Both the dev server and production hide worker bugs, so test changes to it in Safari against `app/` served without those headers, refreshing several times.
 
 ### `src/index.ts` — the orchestrator (~1150 lines)
 
