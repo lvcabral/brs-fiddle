@@ -125,7 +125,7 @@ headers: {
     "cross-origin-opener-policy": "same-origin"
 }
 ```
-GitHub Pages cannot set these, so `coi-serviceworker` installs a service worker that adds them. Anything that breaks isolation breaks execution entirely.
+GitHub Pages cannot set these, so `src/coi-serviceworker.js` installs a service worker that adds them. Anything that breaks isolation breaks execution entirely.
 
 ### CORS Proxy
 Network calls from BrightScript go through the proxy configured as `corsProxy` in `main()`; it is disabled when running on `localhost`.

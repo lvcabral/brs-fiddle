@@ -79,7 +79,7 @@ fonts
 images
 lib
 CNAME
-coi-serviceworker.min.js
+coi-serviceworker.js
 index.html
 web.config
 ```

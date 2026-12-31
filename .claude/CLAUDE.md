@@ -35,11 +35,11 @@ Formatting is Prettier with 4-space tabs, `printWidth: 100`, `trailingComma: "es
 
 The page is assembled at build time from three separately-loaded pieces:
 
-- `src/index.ejs` → `app/index.html` via HtmlWebpackPlugin. It hardcodes every DOM element the app uses and loads `lib/brs.api.js` and `coi-serviceworker.min.js` as plain `<script>` tags.
+- `src/index.ejs` → `app/index.html` via HtmlWebpackPlugin. It hardcodes every DOM element the app uses and loads `lib/brs.api.js` and `coi-serviceworker.js` as plain `<script>` tags.
 - `brs-engine` is a **webpack external** mapped to the global `brs` (`externals: { "brs-engine": "brs" }`). `import * as brs from "brs-engine"` resolves to that global at runtime, not to a bundled module. `brs.api.js`, `brs.worker.js`, and `brs-sg.js` (the SceneGraph extension from `brs-scenegraph`) are copied into `app/lib/` by CopyWebpackPlugin.
 - `src/index.ts` → `app/lib/brsFiddle.js`, the app itself.
 
-`SharedArrayBuffer` is required by the engine, so the page must be cross-origin isolated. The dev server sets COOP/COEP headers; GitHub Pages can't, so `coi-serviceworker` installs a service worker that adds them. Anything that breaks isolation breaks execution entirely.
+`SharedArrayBuffer` is required by the engine, so the page must be cross-origin isolated. The dev server sets COOP/COEP headers; GitHub Pages can't, so `src/coi-serviceworker.js` (page script and service worker in one file) installs a service worker that adds them. It must always send `COEP: require-corp`: the npm `coi-serviceworker` it replaced switched Safari to `credentialless`, which Safari doesn't support, so the first load worked and every refresh failed (issue #35). The dev server hides this kind of bug, so test changes in Safari against `app/` served without those headers, refreshing several times. Anything that breaks isolation breaks execution entirely.
 
 ### `src/index.ts` — the orchestrator (~1150 lines)
 
