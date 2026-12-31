@@ -11,10 +11,12 @@
 // Based on coi-serviceworker v0.1.7 by Guido Zuidhof and contributors (MIT). That version switches
 // Safari to `COEP: credentialless`, which Safari does not support, so every refresh lost isolation.
 
-if (globalThis.document === undefined) {
-    runWorker();
+if ("document" in globalThis) {
+    enableIsolation(document.currentScript.src).catch((error) => {
+        console.error("COOP/COEP Service Worker failed to register:", error);
+    });
 } else {
-    enableIsolation(document.currentScript.src);
+    runWorker();
 }
 
 function runWorker() {
@@ -60,22 +62,18 @@ async function enableIsolation(scriptUrl) {
     if (!container || (isolated && !container.controller)) {
         return;
     }
-    try {
-        // Registered even when isolated, so a worker installed by an older release is replaced
-        const registration = await container.register(scriptUrl);
-        if (isolated) {
-            return;
-        }
-        await waitUntilActivated(registration.installing ?? registration.waiting);
-        const reloads = Number(sessionStorage.getItem(RELOADS_KEY));
-        if (reloads < MAX_RELOADS) {
-            sessionStorage.setItem(RELOADS_KEY, String(reloads + 1));
-            globalThis.location.reload();
-        } else {
-            console.error("The page could not be cross-origin isolated, code cannot be executed.");
-        }
-    } catch (error) {
-        console.error("COOP/COEP Service Worker failed to register:", error);
+    // Registered even when isolated, so a worker installed by an older release is replaced
+    const registration = await container.register(scriptUrl);
+    if (isolated) {
+        return;
+    }
+    await waitUntilActivated(registration.installing ?? registration.waiting);
+    const reloads = Number(sessionStorage.getItem(RELOADS_KEY));
+    if (reloads < MAX_RELOADS) {
+        sessionStorage.setItem(RELOADS_KEY, String(reloads + 1));
+        globalThis.location.reload();
+    } else {
+        console.error("The page could not be cross-origin isolated, code cannot be executed.");
     }
 }
 
