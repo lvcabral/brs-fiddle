@@ -49,7 +49,7 @@ Notable behaviors:
 
 - **State** persists under `localStorage["brsFiddle.state"]` (`loadState`/`saveState`): selected snippet id, audio/keyboard/gamepad switches, dark theme, file-tree visibility, indentation type/size.
 - **Engine events** arrive through `brs.subscribe(appId, handleEngineEvents)` — `loaded`/`started`/`debug`/`closed`/`error` toggle the Run/Break/Resume/End buttons and pipe debug output into the `@lvcabral/terminal` console. Terminal input that the terminal doesn't handle is forwarded to `brs.debug(...)`.
-- **Share links** compress `[id, code]` with `json-url`'s LZMA codec into a `?code=` query param. When a snippet has a name it is prefixed inline as `@=Name=@<code>`. Decoding writes into `localStorage` and reloads the base URL. Links over 2048 bytes warn the user.
+- **Share links** compress `[id, code]` into a `?code=` query param through `src/share-codec.ts` (MessagePack → LZMA → unpadded URL-safe base64). That is the wire format of `json-url`, which it replaced because its prebuilt browser bundle inlines a vulnerable `msgpack5` that npm overrides cannot reach. **The format is frozen**: `test/share-codec.test.ts` checks it byte for byte against tokens captured from the real `json-url`, so published links keep working. When a snippet has a name it is prefixed inline as `@=Name=@<code>`. Decoding writes into `localStorage` and reloads the base URL. Links over 2048 bytes warn the user.
 - **Templates** are declared in `src/template-list.ts`, with files under `src/templates/` (copied to `app/templates/` and fetched at runtime). `.brs` templates load as a single source file; `.zip` templates are full projects. A new template must be added to both places — `test/template-list.test.ts` fails if the registry and the directory drift apart.
 - **Layout** is manually managed: `resizeCanvas` keeps the display canvas 16:9, the drag separator resizes the code column, and `editorManager.layout()` must be called after any size change.
 
@@ -117,7 +117,7 @@ Export/import uses a JSON envelope (`{ [id]: { name, files: { path: content } } 
 
 ## Testing — `test/`
 
-Vitest on jsdom, covering `src/snippets.ts`, `src/file-tree.ts`, `src/util.ts`, `src/template-list.ts`, and `src/legacy-storage.ts`. Tests run against the **real** ZenFS stack (the IndexedDB backend over `fake-indexeddb`, the `Zip` backend, the actual files in `src/templates/`) — `fs` is never mocked, because storage is the thing under test. Only leaf side effects are stubbed: `toastify-js`, `file-saver`, and `URL.createObjectURL`.
+Vitest on jsdom, covering `src/snippets.ts`, `src/file-tree.ts`, `src/util.ts`, `src/template-list.ts`, `src/share-codec.ts`, and `src/legacy-storage.ts`. Tests run against the **real** ZenFS stack (the IndexedDB backend over `fake-indexeddb`, the `Zip` backend, the actual files in `src/templates/`) — `fs` is never mocked, because storage is the thing under test. Only leaf side effects are stubbed: `toastify-js`, `file-saver`, and `URL.createObjectURL`.
 
 `test/fixtures/zenfs-1.11.4-localstorage.json` is a verbatim capture of what ZenFS 1.11.4 wrote, produced by driving a real 1.11.4 install rather than written by hand. `test/storage-migration.test.ts` replays it to prove the bridge works against the format that actually shipped. Regenerate it only from a real 1.11.4 install.
 
@@ -133,7 +133,7 @@ The `FileTree` tests build their own container per test; the shared `fileTree` f
 
 `src/snippets.ts` keeps module-level state that leaks between tests in the same file: `currSelectedPath` (the save target, seeded by `loadCodeSnippet`/`highlightSelectedFile`) and `codeMap` (rebuilt by `populateCodeSelector`, read by `codeNameExists`). Set both explicitly rather than relying on test order.
 
-Not covered: `src/index.ts` (share links, state, hotkeys, engine events) — its module scope builds a `WebTerminal` and calls `brs.getVersion()`, so it cannot be imported without a wider refactor. The editor modules need a live Monaco/CodeMirror instance.
+Not covered: `src/index.ts` (share link handling, state, hotkeys, engine events) — its module scope builds a `WebTerminal` and calls `brs.getVersion()`, so it cannot be imported without a wider refactor. The editor modules need a live Monaco/CodeMirror instance.
 
 ## Conventions
 
